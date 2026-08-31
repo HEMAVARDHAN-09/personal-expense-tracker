@@ -1,5 +1,7 @@
 package com.expensetracker.expense_tracker.controller;
 
+import jakarta.servlet.http.HttpSession;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
@@ -7,7 +9,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class HomeController {
 
     @GetMapping("/")
-    public String home() {
+    public String home(HttpSession session) {
+
+        if (session.getAttribute("userId") == null) {
+            return "redirect:/login";
+        }
+
         return "index";
     }
 
