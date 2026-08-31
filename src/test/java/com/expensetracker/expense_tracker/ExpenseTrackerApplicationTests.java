@@ -1,15 +1,20 @@
 package com.expensetracker.expense_tracker;
 
+import com.expensetracker.expense_tracker.controller.TransactionController;
 import com.expensetracker.expense_tracker.entity.Transaction;
 import com.expensetracker.expense_tracker.entity.User;
-import com.expensetracker.expense_tracker.repository.TransactionRepository;
+import com.expensetracker.expense_tracker.repository.UserRepository;
 import com.expensetracker.expense_tracker.service.TransactionService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import org.springframework.http.ResponseEntity;
+
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,106 +24,293 @@ import static org.mockito.Mockito.*;
 class ExpenseTrackerApplicationTests {
 
     @Mock
-    private TransactionRepository transactionRepository;
-
     private TransactionService transactionService;
+
+    @Mock
+    private UserRepository userRepository;
+
+    private TransactionController transactionController;
+
+    private User user;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        transactionService = new TransactionService(transactionRepository);
+
+        transactionController =
+                new TransactionController(
+                        transactionService,
+                        userRepository
+                );
+
+        user = mock(User.class);
     }
 
     @Test
-    void addTransaction_shouldSaveTransaction() {
-        Transaction transaction = mock(Transaction.class);
+    void addTransaction_shouldAddTransactionForExistingUser() {
 
-        when(transactionRepository.save(transaction)).thenReturn(transaction);
+        Transaction transaction = new Transaction(
+                500.0,
+                "Travel",
+                "Train",
+                "EXPENSE",
+                LocalDate.of(2026, 8, 31)
+        );
 
-        Transaction result = transactionService.addTransaction(transaction);
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
 
-        assertNotNull(result);
-        assertEquals(transaction, result);
+        when(transactionService.addTransaction(transaction))
+                .thenReturn(transaction);
 
-        verify(transactionRepository, times(1)).save(transaction);
+        ResponseEntity<?> response =
+                transactionController.addTransaction(
+                        "testuser",
+                        transaction
+                );
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(transaction, response.getBody());
+
+        verify(userRepository).findByUsername("testuser");
+        verify(transactionService).addTransaction(transaction);
+    }
+
+    @Test
+    void addTransaction_shouldReturn401WhenUserDoesNotExist() {
+
+        Transaction transaction = new Transaction();
+
+        when(userRepository.findByUsername("unknown"))
+                .thenReturn(Optional.empty());
+
+        ResponseEntity<?> response =
+                transactionController.addTransaction(
+                        "unknown",
+                        transaction
+                );
+
+        assertEquals(401, response.getStatusCode().value());
+        assertEquals("User not found", response.getBody());
+
+        verify(transactionService, never())
+                .addTransaction(any(Transaction.class));
     }
 
     @Test
     void getAllTransactions_shouldReturnUserTransactions() {
-        User user = mock(User.class);
-        Transaction transaction1 = mock(Transaction.class);
-        Transaction transaction2 = mock(Transaction.class);
 
-        List<Transaction> transactions = List.of(transaction1, transaction2);
+        Transaction transaction1 = new Transaction(
+                500.0,
+                "Travel",
+                "Train",
+                "EXPENSE",
+                LocalDate.of(2026, 8, 30)
+        );
 
-        when(transactionRepository.findByUser(user)).thenReturn(transactions);
+        Transaction transaction2 = new Transaction(
+                5000.0,
+                "Salary",
+                "Monthly Salary",
+                "INCOME",
+                LocalDate.of(2026, 8, 31)
+        );
 
-        List<Transaction> result = transactionService.getAllTransactions(user);
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
 
-        assertEquals(2, result.size());
-        assertEquals(transactions, result);
+        when(transactionService.getAllTransactions(user))
+                .thenReturn(List.of(transaction1, transaction2));
 
-        verify(transactionRepository, times(1)).findByUser(user);
+        ResponseEntity<?> response =
+                transactionController.getAllTransactions("testuser");
+
+        assertEquals(200, response.getStatusCode().value());
+
+        assertEquals(
+                List.of(transaction1, transaction2),
+                response.getBody()
+        );
+
+        verify(transactionService)
+                .getAllTransactions(user);
     }
 
     @Test
-    void getTransactionById_shouldReturnTransactionWhenUserOwnsIt() {
-        User user = mock(User.class);
-        Transaction transaction = mock(Transaction.class);
+    void getTransactionById_shouldReturnTransaction() {
 
-        when(transactionRepository.findByIdAndUser(1L, user))
-                .thenReturn(Optional.of(transaction));
+        Transaction transaction = new Transaction(
+                100.0,
+                "Food",
+                "Lunch",
+                "EXPENSE",
+                LocalDate.of(2026, 8, 31)
+        );
 
-        Transaction result = transactionService.getTransactionById(1L, user);
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
 
-        assertNotNull(result);
-        assertEquals(transaction, result);
+        when(transactionService.getTransactionById(1L, user))
+                .thenReturn(transaction);
 
-        verify(transactionRepository, times(1))
-                .findByIdAndUser(1L, user);
+        ResponseEntity<?> response =
+                transactionController.getTransactionById(
+                        1L,
+                        "testuser"
+                );
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(transaction, response.getBody());
     }
 
     @Test
-    void getTransactionById_shouldReturnNullWhenTransactionDoesNotExist() {
-        User user = mock(User.class);
+    void getTransactionById_shouldReturn404WhenTransactionDoesNotExist() {
 
-        when(transactionRepository.findByIdAndUser(999L, user))
-                .thenReturn(Optional.empty());
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
 
-        Transaction result = transactionService.getTransactionById(999L, user);
+        when(transactionService.getTransactionById(999L, user))
+                .thenReturn(null);
 
-        assertNull(result);
+        ResponseEntity<?> response =
+                transactionController.getTransactionById(
+                        999L,
+                        "testuser"
+                );
 
-        verify(transactionRepository, times(1))
-                .findByIdAndUser(999L, user);
+        assertEquals(404, response.getStatusCode().value());
+        assertEquals(
+                "Transaction not found",
+                response.getBody()
+        );
     }
 
     @Test
-    void deleteTransaction_shouldDeleteWhenTransactionExists() {
-        User user = mock(User.class);
-        Transaction transaction = mock(Transaction.class);
+    void updateTransaction_shouldUpdateExistingTransaction() {
 
-        when(transactionRepository.findByIdAndUser(1L, user))
-                .thenReturn(Optional.of(transaction));
+        Transaction existingTransaction = new Transaction(
+                500.0,
+                "Travel",
+                "Train",
+                "EXPENSE",
+                LocalDate.of(2026, 8, 30)
+        );
 
-        boolean result = transactionService.deleteTransaction(1L, user);
+        Transaction updatedData = new Transaction(
+                750.0,
+                "Travel",
+                "Bus",
+                "EXPENSE",
+                LocalDate.of(2026, 8, 31)
+        );
 
-        assertTrue(result);
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
 
-        verify(transactionRepository, times(1)).delete(transaction);
+        when(transactionService.getTransactionById(1L, user))
+                .thenReturn(existingTransaction);
+
+        when(transactionService.addTransaction(existingTransaction))
+                .thenReturn(existingTransaction);
+
+        ResponseEntity<?> response =
+                transactionController.updateTransaction(
+                        1L,
+                        "testuser",
+                        updatedData
+                );
+
+        assertEquals(200, response.getStatusCode().value());
+
+        assertEquals(750.0, existingTransaction.getAmount());
+        assertEquals("Travel", existingTransaction.getCategory());
+        assertEquals("Bus", existingTransaction.getDescription());
+        assertEquals("EXPENSE", existingTransaction.getType());
+        assertEquals(
+                LocalDate.of(2026, 8, 31),
+                existingTransaction.getDate()
+        );
+
+        verify(transactionService)
+                .addTransaction(existingTransaction);
     }
 
     @Test
-    void deleteTransaction_shouldReturnFalseWhenTransactionDoesNotExist() {
-        User user = mock(User.class);
+    void updateTransaction_shouldReturn404WhenTransactionDoesNotExist() {
 
-        when(transactionRepository.findByIdAndUser(999L, user))
-                .thenReturn(Optional.empty());
+        Transaction updatedData = new Transaction(
+                100.0,
+                "Food",
+                "Lunch",
+                "EXPENSE",
+                LocalDate.of(2026, 8, 31)
+        );
 
-        boolean result = transactionService.deleteTransaction(999L, user);
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
 
-        assertFalse(result);
+        when(transactionService.getTransactionById(999L, user))
+                .thenReturn(null);
 
-        verify(transactionRepository, never()).delete(any(Transaction.class));
+        ResponseEntity<?> response =
+                transactionController.updateTransaction(
+                        999L,
+                        "testuser",
+                        updatedData
+                );
+
+        assertEquals(404, response.getStatusCode().value());
+
+        verify(transactionService, never())
+                .addTransaction(any(Transaction.class));
+    }
+
+    @Test
+    void deleteTransaction_shouldDeleteExistingTransaction() {
+
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
+
+        when(transactionService.deleteTransaction(1L, user))
+                .thenReturn(true);
+
+        ResponseEntity<?> response =
+                transactionController.deleteTransaction(
+                        1L,
+                        "testuser"
+                );
+
+        assertEquals(200, response.getStatusCode().value());
+
+        assertEquals(
+                "Transaction deleted successfully",
+                response.getBody()
+        );
+
+        verify(transactionService)
+                .deleteTransaction(1L, user);
+    }
+
+    @Test
+    void deleteTransaction_shouldReturn404WhenTransactionDoesNotExist() {
+
+        when(userRepository.findByUsername("testuser"))
+                .thenReturn(Optional.of(user));
+
+        when(transactionService.deleteTransaction(999L, user))
+                .thenReturn(false);
+
+        ResponseEntity<?> response =
+                transactionController.deleteTransaction(
+                        999L,
+                        "testuser"
+                );
+
+        assertEquals(404, response.getStatusCode().value());
+
+        assertEquals(
+                "Transaction not found or does not belong to this user",
+                response.getBody()
+        );
     }
 }
