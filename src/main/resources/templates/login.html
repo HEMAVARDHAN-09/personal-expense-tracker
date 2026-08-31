@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Login - Expense Tracker</title>
+
+    <style>
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 40px;
+        }
+
+        .container {
+            max-width: 450px;
+            margin: 80px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .form {
+            display: grid;
+            gap: 15px;
+        }
+
+        input {
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 12px;
+            font-size: 16px;
+            background: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+            border-radius: 6px;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .register-link {
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        a {
+            color: #2563eb;
+            text-decoration: none;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🔐 Login</h1>
+
+    <div class="form">
+
+        <input
+            type="text"
+            id="username"
+            placeholder="Username"
+            autocomplete="username"
+        >
+
+        <input
+            type="password"
+            id="password"
+            placeholder="Password"
+            autocomplete="current-password"
+        >
+
+        <button onclick="loginUser()">
+            Login
+        </button>
+
+    </div>
+
+    <div class="register-link">
+
+        Don't have an account?
+
+        <a href="/register">
+            Register
+        </a>
+
+    </div>
+
+</div>
+
+<script>
+
+async function loginUser() {
+
+    const username =
+        document.getElementById('username').value.trim();
+
+    const password =
+        document.getElementById('password').value;
+
+    // Validate input
+    if (!username || !password) {
+
+        alert("Please enter username and password.");
+
+        return;
+    }
+
+    try {
+
+        const response = await fetch('/api/auth/login', {
+
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'application/json'
+            },
+
+            body: JSON.stringify({
+                username: username,
+                password: password
+            })
+
+        });
+
+        if (response.ok) {
+
+            // Save the logged-in username
+            localStorage.setItem("loggedInUser", username);
+
+            alert("Login successful!");
+
+            // Open expense tracker
+            window.location.href = "/";
+
+        } else {
+
+            const message = await response.text();
+
+            alert(message || "Invalid username or password.");
+
+        }
+
+    } catch (error) {
+
+        console.error("Login error:", error);
+
+        alert("Unable to connect to the server.");
+
+    }
+
+}
+
+</script>
+
+</body>
+
+</html>
